@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>نموذج بيانات المورد — جاهز</title>
+  <style>
+    body { font-family: system-ui, Tahoma, Arial, sans-serif; background:#0f172a; color:#e5e7eb; margin:0; }
+    .container { max-width: 1100px; margin:20px auto; padding:16px; }
+    .card { background:#111827; border-radius:14px; padding:16px; border:1px solid #1f2937; }
+    label { display:block; font-size:14px; margin-bottom:4px; }
+    input, textarea, select { width:100%; padding:8px; border-radius:8px; border:1px solid #223047; background:#0b1220; color:#fff; }
+    input:focus, textarea:focus, select:focus { outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,.35); }
+    textarea { resize: vertical; min-height: 42px; }
+    .grid { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; }
+    .span-2{ grid-column:span 2; } .span-3{ grid-column:span 3; } .span-6{ grid-column:span 6; }
+    button { margin:2px; padding:8px 12px; border-radius:8px; cursor:pointer; border:none; }
+    .primary{background:#22c55e;color:#fff;} .info{background:#3b82f6;color:#fff;} .danger{background:#ef4444;color:#fff;} .muted{background:#374151;color:#e5e7eb;}
+    table{width:100%;border-collapse:collapse;margin-top:16px;} th,td{border:1px solid #1f2937;padding:8px;text-align:center;}
+    .row-actions button{padding:4px 8px;margin:0 2px;border-radius:6px}
+    .empty{opacity:.7;padding:20px;text-align:center;}
+    .inline { display:flex; gap:8px; align-items:center; }
+    .inline input { flex:1; }
+  </style>
+</head>
+<body>
+<div class="logo"><h1>ATZ Operations</h1></div>
+<div class="container">
+  <h2>نموذج بيانات المورد</h2>
+  <div class="card">
+    <form id="supplierForm" onsubmit="event.preventDefault(); addToTable();">
+      <div class="grid">
+        <div class="span-2"><label>اسم المورد</label><input id="name" required required></div>
+        <div class="span-2"><label>رقم المورد</label><input id="number" required required></div>
+        <div class="span-2"><label>اختصاصه</label><input id="spec" required required></div>
+        <div class="span-2"><label>عدد العمالة</label><input id="workers" required type="number" min="0" step="1" required></div>
+        <div class="span-2"><label>المبلغ (ر.س)</label><input id="amount" required type="number" min="0" step="0.01" required></div>
+        <div class="span-6"><label>ملاحظات</label><textarea id="notes" required></textarea></div>
+
+        <!-- اختيار/إضافة رقم واتساب -->
+        <div class="span-3">
+          <label>رقم الجوال للواتساب</label>
+          <div class="inline" style="margin-bottom:6px">
+            <select id="phoneSelect"><option value="">— اختر رقم —</option></select>
+            <button type="button" class="muted" onclick="removeSelected('phone')">حذف</button>
+          </div>
+          <div class="inline">
+            <input id="phoneNew" placeholder="أدخل رقم دولي بدون + (مثال: 9665xxxxxxx)">
+            <button type="button" class="info" onclick="addPhone()">إضافة</button>
+          </div>
+        </div>
+
+        <!-- اختيار/إضافة بريد -->
+        <div class="span-3">
+          <label>الإيميل</label>
+          <div class="inline" style="margin-bottom:6px">
+            <select id="emailSelect"><option value="">— اختر بريد —</option></select>
+            <button type="button" class="muted" onclick="removeSelected('email')">حذف</button>
+          </div>
+          <div class="inline">
+            <input id="emailNew" placeholder="example@domain.com">
+            <button type="button" class="info" onclick="addEmail()">إضافة</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <button type="submit" class="primary">إضافة إلى الجدول</button>
+        <button type="button" onclick="sendWhatsApp()" class="info">إرسال واتساب</button>
+        <button type="button" onclick="sendEmail()" class="muted">إرسال إيميل</button>
+        <button type="button" onclick="exportCSV()" class="muted">تصدير Excel (CSV)</button>
+        <button type="button" onclick="clearForm()" class="danger">تفريغ الحقول</button>
+      </div>
+    </form>
+
+    <table id="resultTable">
+      <thead><tr><th>اسم المورد</th><th>رقم المورد</th><th>اختصاصه</th><th>عدد العمالة</th><th>المبلغ</th><th>ملاحظات</th><th>إجراءات</th></tr></thead>
+      <tbody><tr id="emptyRow"><td colspan="7" class="empty">لا توجد بيانات</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  /* ====== حفظ وإدارة أرقام الجوال والإيميلات (LocalStorage) ====== */
+  const LS_KEYS = { phones: 'supplier_phones', emails: 'supplier_emails' };
+  function loadList(key){ try{ return JSON.parse(localStorage.getItem(key)) || []; }catch(e){ return []; } }
+  function saveList(key, arr){ localStorage.setItem(key, JSON.stringify(arr)); }
+  function refreshSelect(type){
+    const sel = document.getElementById(type==='phone'?'phoneSelect':'emailSelect');
+    const key = type==='phone'?LS_KEYS.phones:LS_KEYS.emails;
+    const items = loadList(key);
+    const current = sel.value;
+    sel.innerHTML = `<option value="">— اختر ${type==='phone'?'رقم':'بريد'} —</option>` + items.map(v=>`<option value="${v}">${v}</option>`).join('');
+    if(items.includes(current)) sel.value = current;
+  }
+  function addPhone(){
+    const val = document.getElementById('phoneNew').value.trim();
+    if(!/^\d{8,15}$/.test(val)) { alert('أدخل رقم دولي صحيح بدون + (8–15 رقم)'); return; }
+    const arr = loadList(LS_KEYS.phones); if(!arr.includes(val)) arr.push(val); saveList(LS_KEYS.phones, arr); document.getElementById('phoneNew').value=''; refreshSelect('phone');
+  }
+  function addEmail(){
+    const val = document.getElementById('emailNew').value.trim();
+    if(!/^.+@.+\..+$/.test(val)) { alert('صيغة بريد غير صحيحة'); return; }
+    const arr = loadList(LS_KEYS.emails); if(!arr.includes(val)) arr.push(val); saveList(LS_KEYS.emails, arr); document.getElementById('emailNew').value=''; refreshSelect('email');
+  }
+  function removeSelected(type){
+    const sel = document.getElementById(type==='phone'?'phoneSelect':'emailSelect');
+    const val = sel.value; if(!val) { alert('اختر قيمة لحذفها'); return; }
+    const key = type==='phone'?LS_KEYS.phones:LS_KEYS.emails;
+    const arr = loadList(key).filter(x => x !== val); saveList(key, arr); refreshSelect(type);
+  }
+
+  /* ====== نموذج وجدول ====== */
+  const formIds = ["name","number","spec","workers","amount","notes"]; 
+  function getFormData(){ const d={}; for(const id of formIds){ d[id]=document.getElementById(id).value.trim(); } return d; }
+  function validate(d){ if(!d.name||!d.number||!d.spec||!d.workers||!d.amount) return false; if(isNaN(+d.workers)||+d.workers<0) return false; if(isNaN(+d.amount)||+d.amount<0) return false; return true; }
+  function clearForm(){ for(const id of formIds){ document.getElementById(id).value=''; } document.getElementById('name').focus(); }
+
+  function addToTable(){
+    const d=getFormData(); if(!validate(d)){ alert('فضلاً أكمل الحقول الإجبارية بالأرقام الصحيحة.'); return; }
+    const tbody=document.querySelector('#resultTable tbody'); const empty=document.getElementById('emptyRow'); if(empty) empty.remove();
+    const tr=document.createElement('tr');
+    [d.name,d.number,d.spec,d.workers,d.amount,(d.notes||'-')].forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+    const tdAct=document.createElement('td'); tdAct.className='row-actions';
+    const bEdit=document.createElement('button'); bEdit.textContent='تعديل'; bEdit.className='info'; bEdit.onclick=()=>editRow(tr);
+    const bDel=document.createElement('button'); bDel.textContent='مسح'; bDel.className='danger'; bDel.onclick=()=>{ if(confirm('تأكيد حذف السطر؟')){ tr.remove(); if(!document.querySelector('#resultTable tbody tr')) resetEmpty(); } };
+    tdAct.appendChild(bEdit); tdAct.appendChild(bDel); tr.appendChild(tdAct); tbody.appendChild(tr);
+    clearForm();
+  }
+  function editRow(tr){
+    const cells=[...tr.children];
+    document.getElementById('name').value=cells[0].textContent;
+    document.getElementById('number').value=cells[1].textContent;
+    document.getElementById('spec').value=cells[2].textContent;
+    document.getElementById('workers').value=cells[3].textContent;
+    document.getElementById('amount').value=cells[4].textContent;
+    document.getElementById('notes').value=cells[5].textContent==='-'?'':cells[5].textContent;
+    tr.remove(); if(!document.querySelector('#resultTable tbody tr')) resetEmpty();
+  }
+  function resetEmpty(){ const tb=document.querySelector('#resultTable tbody'); const r=document.createElement('tr'); r.id='emptyRow'; const td=document.createElement('td'); td.colSpan=7; td.className='empty'; td.textContent='لا توجد بيانات'; r.appendChild(td); tb.appendChild(r); }
+
+  function tableToArray(){ return Array.from(document.querySelectorAll('#resultTable tbody tr')).filter(r=>!r.id).map(r=>Array.from(r.children).slice(0,6).map(td=>td.textContent)); }
+  function ensureData(){ const a=tableToArray(); if(a.length) return a; const d=getFormData(); if(validate(d)) return [[d.name,d.number,d.spec,d.workers,d.amount,d.notes||'-']]; alert('لا يوجد بيانات'); return null; }
+  function buildMessage(data){ return data.map(r=>`—\nاسم المورد: ${r[0]}\nرقم المورد: ${r[1]}\nاختصاصه: ${r[2]}\nعدد العمالة: ${r[3]}\nالمبلغ: ${r[4]}\nملاحظات: ${r[5]}`).join("\n\n"); }
+
+  function sendWhatsApp(){ const a=ensureData(); if(!a) return; const num=document.getElementById('phoneSelect').value; const text=encodeURIComponent(buildMessage(a)); const url=num?`https://wa.me/${num}?text=${text}`:`https://wa.me/?text=${text}`; window.open(url,'_blank'); }
+  function sendEmail(){ const a=ensureData(); if(!a) return; const mail=document.getElementById('emailSelect').value||''; const subject=encodeURIComponent('تفاصيل المورد/الموردين'); const body=encodeURIComponent(buildMessage(a)); window.location.href=`mailto:${mail}?subject=${subject}&body=${body}`; }
+  function exportCSV(){ const a=ensureData(); if(!a) return; const header=["اسم المورد","رقم المورد","اختصاصه","عدد العمالة","المبلغ","ملاحظات"]; const csv=header.join(',')+"\n"+a.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join("\n"); const blob=new Blob(["\uFEFF"+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const aTag=document.createElement('a'); aTag.href=url; const t=new Date(); const y=t.getFullYear(), m=String(t.getMonth()+1).padStart(2,'0'), d=String(t.getDate()).padStart(2,'0'); aTag.download=`suppliers_${y}${m}${d}.csv`; document.body.appendChild(aTag); aTag.click(); document.body.removeChild(aTag); URL.revokeObjectURL(url); }
+
+  // تهيئة أولية (قيم افتراضية محفوظة محليًا)
+  (function init(){
+    if(loadList(LS_KEYS.phones).length===0){ saveList(LS_KEYS.phones, ["966500000000","966511111111"]); }
+    if(loadList(LS_KEYS.emails).length===0){ saveList(LS_KEYS.emails, ["test1@example.com","test2@example.com"]); }
+    refreshSelect('phone'); refreshSelect('email');
+  })();
+</script>
+</body>
+</html>
